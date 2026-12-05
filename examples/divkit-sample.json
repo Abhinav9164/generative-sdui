@@ -1,0 +1,21 @@
+{
+  "card": {
+    "log_id": "sample",
+    "states": [
+      {
+        "state_id": 0,
+        "div": {
+          "type": "container",
+          "items": [
+            { "type": "text", "text": "Summer sale", "font_size": 28, "font_weight": "bold" },
+            { "type": "text", "text": "Up to 40% off selected items" },
+            { "type": "image", "image_url": "" },
+            { "type": "input", "hint_text": "Your email", "text_variable": "email", "keyboard_type": "email" },
+            { "type": "text", "text": "Shop now", "action": { "log_id": "shop", "url": "https://example.com" } },
+            { "type": "slider" }
+          ]
+        }
+      }
+    ]
+  }
+}
