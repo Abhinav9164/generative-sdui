@@ -20,6 +20,9 @@ export interface Built {
 }
 
 export interface Project {
+  id: string
+  /** Set once the user renames it; until then the name follows the work. */
+  name?: string
   stage: Stage
   prompt: string
   apiUrl: string
@@ -42,7 +45,7 @@ export interface Project {
 }
 
 export const emptyProject = (): Project => ({
-  stage: 'brief', prompt: '', apiUrl: '', started: false, understood: '', questions: [], answers: [], round: 0,
+  id: crypto.randomUUID(), stage: 'brief', prompt: '', apiUrl: '', started: false, understood: '', questions: [], answers: [], round: 0,
   approved: {},
 })
 
@@ -119,6 +122,22 @@ export function withApi(document: UiDocument, dataUrl: string, edits: Binding[])
     if (target) target[last] = edit.value
   }
   return next
+}
+
+export const projectName = (p: Project): string =>
+  (p.name || p.prd?.title || p.prompt.trim() || 'Untitled').slice(0, 80)
+
+/** A separate project with the same work. It has its own screen and nothing published. */
+export function copyOf(p: Project, screen?: { id: string; version: number }): Project {
+  return {
+    ...p,
+    id: crypto.randomUUID(),
+    name: `${projectName(p)} (copy)`,
+    screenId: screen?.id,
+    built: p.built && screen ? { ...p.built, version: screen.version } : undefined,
+    publishedSlug: undefined,
+    slot: undefined,
+  }
 }
 
 /** Draws a design as a rough screen, so it can be judged before anything is built. */

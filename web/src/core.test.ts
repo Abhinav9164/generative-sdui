@@ -91,3 +91,15 @@ test('changes the API address and bindings without touching the original screen'
   expect(next.nodes[0].props).toEqual({ label: '{{data.b}}', action: { type: 'showMessage', value: '{{data.b}}' } })
   expect(document.nodes[0].props.label).toBe('{{data.a}}')
 })
+
+test('a copy of a project gets its own screen and publishes nothing', () => {
+  const original = {
+    ...studio.emptyProject(), prompt: 'shop', screenId: 'old', publishedSlug: 'shop', slot: 'home',
+    built: { version: 3, notes: [], document: { schemaVersion: 1, nodes: [] } },
+  }
+  const copy = studio.copyOf(original, { id: 'new', version: 1 })
+  expect(copy.id).not.toBe(original.id)
+  expect(copy.name).toBe('shop (copy)')
+  expect([copy.screenId, copy.built?.version, copy.publishedSlug, copy.slot]).toEqual(['new', 1, undefined, undefined])
+  expect(original.slot).toBe('home')
+})

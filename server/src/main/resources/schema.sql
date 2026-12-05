@@ -19,3 +19,10 @@ create table if not exists slot (
   name varchar(60) primary key,
   screen_id varchar(36) not null references screen(id)
 );
+create table if not exists project (
+  id varchar(36) primary key,
+  name varchar(200) not null,
+  stage varchar(20) not null,
+  state clob not null,
+  updated_at timestamp not null
+);

@@ -225,6 +225,18 @@ figcaption { margin-top: 10px; text-align: center; font-size: 12px; color: var(-
 .checks .fail i { color: var(--danger); }
 .stage-panel a { color: var(--primary); }
 
+/* Project home */
+.home { position: absolute; inset: 0; overflow: auto; padding: 32px max(16px, calc((100% - 960px) / 2)); display: flex; flex-direction: column; gap: 16px; }
+.home > * { flex: none; }
+.home-head { display: flex; justify-content: space-between; align-items: center; }
+.project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.project-grid li { background: rgb(23 23 26 / .92); }
+.project-grid h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.project-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+.btn.small.open { border-color: var(--primary); color: var(--primary); }
+.btn.small.danger { border-color: var(--danger); color: var(--danger); }
+.alert.floating { position: absolute; z-index: 1; left: 16px; right: 16px; bottom: 16px; background: var(--panel); }
+
 /* API drawer */
 .drawer { position: absolute; z-index: 2; top: 0; right: 0; bottom: 0; width: min(460px, 100%); overflow: auto; display: flex; flex-direction: column; gap: 20px; padding: 16px; background: var(--panel); border-left: 1px solid var(--line); box-shadow: -20px 0 40px -20px #000; }
 .drawer section { display: flex; flex-direction: column; gap: 8px; }
@@ -242,6 +254,7 @@ figcaption { margin-top: 10px; text-align: center; font-size: 12px; color: var(-
 .calls em.fail { color: var(--danger); }
 
 @media (max-width: 980px) {
+  .home { position: static; }
   .workspace { overflow: auto; }
   .stage-grid { position: relative; inset: auto; display: flex; flex-direction: column; align-items: center; }
   .stage-panel { width: 100%; overflow: visible; }

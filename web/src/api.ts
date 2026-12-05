@@ -138,6 +138,31 @@ export const assignSlot = (slot: string, slug: string) =>
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slug }),
   }).then(json<{ name: string; slug: string; version: number }>)
 
+export interface ProjectSummary {
+  id: string
+  name: string
+  stage: string
+  updatedAt: string
+}
+
+export const listProjects = () => call('/api/projects').then(json<ProjectSummary[]>)
+
+export const getProject = (id: string) =>
+  call(`/api/projects/${id}`).then(json<{ name: string; state: Record<string, unknown> }>)
+
+/** Plain fetch: this runs on every change and would bury the other calls in the API panel. */
+export async function saveProject(id: string, name: string, state: object): Promise<void> {
+  const response = await fetch(`/api/projects/${id}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, state }),
+  })
+  if (!response.ok) await json(response)
+}
+
+export async function deleteProject(id: string): Promise<void> {
+  const response = await call(`/api/projects/${id}`, { method: 'DELETE' })
+  if (!response.ok) await json(response)
+}
+
 export const getPublished = (slug: string) =>
   call(`/api/published/${encodeURIComponent(slug)}`).then(json<Published>)
 

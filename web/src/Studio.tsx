@@ -1,6 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import * as api from './api'
 import ApiDrawer from './ApiDrawer'
+import Home from './Home'
 import { readImage } from './image'
 import Office from './Office'
 import { type Action, Screen } from './Renderer'
@@ -26,6 +27,7 @@ export default function Studio({ nav }: { nav: ReactNode }) {
   const [message, setMessage] = useState('')
   const p = project
   const busy = working !== null
+  const [home, setHome] = useState(true)
   const [generator, setGenerator] = useState('')
 
   useEffect(() => {
@@ -33,6 +35,37 @@ export default function Studio({ nav }: { nav: ReactNode }) {
   }, [])
 
   useEffect(() => { studio.save(project) }, [project])
+
+  // Saved on the server too, shortly after the last change, once there is something worth keeping.
+  useEffect(() => {
+    if (!project.started) return
+    const timer = setTimeout(() => {
+      api.saveProject(project.id, studio.projectName(project), project)
+        .catch((e: Error) => setError(`Not saved to the server: ${e.message}`))
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [project])
+
+  /** Saves before leaving the open project. If that fails, we stay, so no work is dropped. */
+  async function leave(then: () => void) {
+    setError('')
+    try {
+      if (p.started) await api.saveProject(p.id, studio.projectName(p), p)
+      then()
+    } catch (e) {
+      setError(`Could not save this project, so it stays open: ${(e as Error).message}`)
+    }
+  }
+
+  function show(next: Project) {
+    setProject({ ...studio.emptyProject(), ...next })
+    setStreamed([])
+    setMessage('')
+    setError('')
+    setVisiting(false)
+    setShowApi(false)
+    setHome(false)
+  }
 
   // Each stage is a new screen, so it starts at the top.
   const scroller = useRef<HTMLElement>(null)
@@ -95,7 +128,7 @@ export default function Studio({ nav }: { nav: ReactNode }) {
 
   function start() {
     const fresh: Project = {
-      ...studio.emptyProject(), prompt: p.prompt, apiUrl: p.apiUrl, image: p.image, started: true,
+      ...studio.emptyProject(), id: p.id, name: p.name, prompt: p.prompt, apiUrl: p.apiUrl, image: p.image, started: true,
     }
     void ask('Product manager', () => interview(fresh))
   }
@@ -209,29 +242,34 @@ export default function Studio({ nav }: { nav: ReactNode }) {
         </div>
         <div className="top-actions">
           <span className={`badge ${generator ? 'on' : ''}`}>{generator || 'offline'}</span>
-          <button type="button" className="btn ghost" aria-pressed={showApi} onClick={() => setShowApi((v) => !v)}>
+          <button
+            type="button"
+            className="btn ghost"
+            aria-pressed={home}
+            disabled={busy}
+            onClick={() => void leave(() => { setShowApi(false); setVisiting(false); setHome(true) })}
+          >
+            Projects
+          </button>
+          <button type="button" className="btn ghost" hidden={home} aria-pressed={showApi} onClick={() => setShowApi((v) => !v)}>
             API
           </button>
-          <button type="button" className="btn ghost" aria-pressed={visiting} onClick={() => setVisiting((v) => !v)}>
+          <button type="button" className="btn ghost" hidden={home} aria-pressed={visiting} onClick={() => setVisiting((v) => !v)}>
             {visiting ? 'Back to work' : 'Visit office'}
           </button>
           <button
             type="button"
             className="btn ghost"
+            hidden={home}
             disabled={busy}
-            onClick={() => {
-              if (p.started && !window.confirm('Start a new project? This one is cleared from the browser.')) return
-              setProject(studio.emptyProject())
-              setError('')
-              setStreamed([])
-            }}
+            onClick={() => void leave(() => show(studio.emptyProject()))}
           >
             New project
           </button>
         </div>
       </header>
 
-      <nav aria-label="Stages">
+      <nav aria-label="Stages" hidden={home}>
         <ol className="stepper">
           {STAGES.map((s, i) => (
             <li key={s.id}>
@@ -255,7 +293,17 @@ export default function Studio({ nav }: { nav: ReactNode }) {
         <div className={`backdrop ${visiting ? 'front' : ''}`} inert={!visiting}>
           <Office steps={studio.officeSteps(p, working)} busy={busy} />
         </div>
-        <main className={`stage-grid ${preview ? 'has-preview' : ''}`} hidden={visiting}>
+        {home && error && <p className="alert floating" role="alert">{error}</p>}
+        {home && (
+          <Home
+            current={p}
+            onOpen={(next) => (next.id === p.id ? (setError(''), setHome(false)) : void leave(() => show(next)))}
+            onNew={() => void leave(() => show(studio.emptyProject()))}
+            onRenamed={(id, name) => setProject((now) => (now.id === id ? { ...now, name } : now))}
+            onDeleted={(id) => setProject((now) => (now.id === id ? studio.emptyProject() : now))}
+          />
+        )}
+        <main className={`stage-grid ${preview ? 'has-preview' : ''}`} hidden={visiting || home}>
           <section className="card-panel stage-panel" aria-busy={busy} ref={scroller}>
             {error && <p className="alert" role="alert">{error}</p>}
             <div className="stage-nav">
@@ -368,6 +416,7 @@ export default function Studio({ nav }: { nav: ReactNode }) {
 
             {p.stage === 'release' && p.built && p.screenId && (
               <Release
+                key={p.id}
                 project={p}
                 onError={setError}
                 onPublished={(publishedSlug) => setProject((current) => ({ ...current, publishedSlug }))}

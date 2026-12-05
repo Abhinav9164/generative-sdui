@@ -71,9 +71,11 @@ Your idea ─► PM asks questions ─► Requirements ─► Design ─► Buil
 - QA gets one result per requirement. One the model skips counts as failed.
 - QA reads the screen definition; it does not click through the screen. The automatic checks cover dead buttons, duplicate field names and broken API bindings.
 - Each press calls one agent, so you can see what spends API credit. This is an orchestrated workflow, not autonomous agents.
-- The server keeps no stage state: the browser holds the project (`localStorage`) and sends the approved work with each call. The gates guide the user; they are not an access control.
+- The server stores the project but does not run its stages: the browser sends the approved work with each call. The gates guide the user; they are not an access control.
 
-The office above the stages (`web/src/Office.tsx`) shows who has finished and who is working; click a teammate to read their notes.
+Studio opens on your **projects**: open, rename, duplicate or delete them. A project is saved on the server as you work. Deleting one leaves anything it published live.
+
+The office behind the stages (`web/src/Office.tsx`) shows who has finished and who is working; click a teammate to read their notes.
 
 The **Editor** tab skips the team: the developer only, with follow-up edits, JSON import, history and saved screens.
 
@@ -119,6 +121,7 @@ An app asks for a slot, such as `home`, not for a particular screen, so the scre
 | Endpoint | Purpose |
 |---|---|
 | `GET /api/info` | Active generator |
+| `GET /api/projects`, `GET`, `PUT`, `DELETE /api/projects/{id}` | Saved Studio projects |
 | `GET`, `POST /api/screens` | List or create screens |
 | `GET /api/screens/{id}/versions` | Version history |
 | `POST /api/screens/{id}/generations` | Generate or edit; streams `node`, `reset`, `done`, `error` |

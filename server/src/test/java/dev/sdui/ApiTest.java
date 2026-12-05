@@ -107,6 +107,26 @@ class ApiTest {
     }
 
     @Test
+    void projectsCanBeSavedListedRenamedAndDeleted() throws Exception {
+        String path = "/api/projects/11111111-1111-1111-1111-111111111111";
+        String state = "{\"stage\":\"design\",\"prompt\":\"shop\"}";
+        assertEquals(400, send("PUT", "/api/projects/nope", "{\"name\":\"a\",\"state\":" + state + "}").statusCode());
+        assertEquals(400, send("PUT", path, "{\"name\":\" \",\"state\":" + state + "}").statusCode());
+        assertEquals(204, send("PUT", path, "{\"name\":\"Shop\",\"state\":" + state + "}").statusCode());
+        assertEquals(204, send("PUT", path, "{\"name\":\"Store\",\"state\":" + state + "}").statusCode());
+
+        var list = mapper.readTree(get("/api/projects", null).body());
+        assertEquals(1, list.size());
+        assertEquals("Store", list.get(0).path("name").asString());
+        assertEquals("design", list.get(0).path("stage").asString());
+        assertEquals("shop", mapper.readTree(get(path, null).body()).path("state").path("prompt").asString());
+
+        assertEquals(204, send("DELETE", path, "").statusCode());
+        assertEquals(404, get(path, null).statusCode());
+        assertEquals(404, send("DELETE", path, "").statusCode());
+    }
+
+    @Test
     void theStagedFlowRunsOneStageAtATime() throws Exception {
         var asked = mapper.readTree(post("/api/workflow/clarify", "{\"prompt\":\"checkout\"}").body());
         assertEquals(2, asked.path("questions").size());
