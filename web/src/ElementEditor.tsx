@@ -27,9 +27,15 @@ const FIELDS: Record<string, Field[]> = {
   checkbox: [{ key: 'label', label: 'Label' }],
 }
 
+const ACTIONS: Record<string, string> = {
+  none: 'Does nothing', navigate: 'Opens a screen', openUrl: 'Opens a web address', showMessage: 'Shows a message', submit: 'Submits',
+}
+
 /** Edits one element of the screen. Changes show in the preview at once and are saved with "Save changes". */
-export default function ElementEditor({ node, canRemove, onChange, onRemove }: {
+export default function ElementEditor({ node, screens, canRemove, onChange, onRemove }: {
   node: UiNode
+  /** Public names of the screens a button can open. */
+  screens: string[]
   canRemove: boolean
   onChange: (props: Record<string, any>) => void
   onRemove: () => void
@@ -56,6 +62,44 @@ export default function ElementEditor({ node, canRemove, onChange, onRemove }: {
           )}
         </label>
       ))}
+      {node.type === 'button' && (
+        <>
+          <label className="stack">
+            <span className="muted">When pressed</span>
+            <select
+              className="text-input"
+              value={node.props.action?.type ?? 'none'}
+              onChange={(e) => onChange({ ...node.props, action: { type: e.target.value, value: '' } })}
+            >
+              {Object.entries(ACTIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          {node.props.action?.type === 'navigate' && (
+            <label className="stack">
+              <span className="muted">Screen to open</span>
+              <select
+                className="text-input"
+                value={node.props.action.value ?? ''}
+                onChange={(e) => onChange({ ...node.props, action: { type: 'navigate', value: e.target.value } })}
+              >
+                {!screens.includes(node.props.action.value) && <option value="">Choose a screen</option>}
+                {screens.map((s) => <option key={s}>{s}</option>)}
+              </select>
+            </label>
+          )}
+          {node.props.action && !['none', 'navigate'].includes(node.props.action.type) && (
+            <label className="stack">
+              <span className="muted">{node.props.action.type === 'openUrl' ? 'Address (https)' : 'Value'}</span>
+              <input
+                className="text-input"
+                maxLength={2000}
+                value={node.props.action.value ?? ''}
+                onChange={(e) => onChange({ ...node.props, action: { ...node.props.action, value: e.target.value } })}
+              />
+            </label>
+          )}
+        </>
+      )}
       {canRemove && <button type="button" className="btn small danger" onClick={onRemove}>Remove this element</button>}
     </div>
   )

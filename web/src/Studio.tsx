@@ -4,6 +4,7 @@ import ApiDrawer from './ApiDrawer'
 import Home from './Home'
 import { readImage } from './image'
 import Office from './Office'
+import ScreensPanel from './ScreensPanel'
 import ElementEditor from './ElementEditor'
 import { type Action, Screen } from './Renderer'
 import * as studio from './flow'
@@ -26,8 +27,12 @@ export default function Studio({ nav }: { nav: ReactNode }) {
   const [streamed, setStreamed] = useState<UiNode[]>([])
   const [data, setData] = useState<unknown>(undefined)
   const [message, setMessage] = useState('')
+  // The screen on show in the phone, by public name. The first screen is the one built through the stages.
+  const [viewing, setViewing] = useState('')
   const p = project
   const busy = working !== null
+  const screens = studio.appScreens(p)
+  const shown = screens.find((s) => s.slug === viewing) ?? screens[0]
   const [home, setHome] = useState(true)
   const [generator, setGenerator] = useState('')
   // Hand edits: a copy of the screen's elements that is changed in the preview and saved as a new version.
@@ -72,6 +77,7 @@ export default function Studio({ nav }: { nav: ReactNode }) {
     setShowApi(false)
     setHome(false)
     stopEditing()
+    setViewing('')
   }
 
   function stopEditing() {
@@ -161,6 +167,48 @@ export default function Studio({ nav }: { nav: ReactNode }) {
     })
   }
 
+  /** The other screens of the app, so that buttons can lead to them. */
+  const others = (from: Project, slug: string) =>
+    studio.appScreens(from).filter((s) => s.slug !== slug && s.built).map(({ slug: name, title }) => ({ slug: name, title }))
+
+  /** Builds one more screen of the app, or changes one that exists. */
+  function buildExtra(from: Project, target: { slug: string; title: string; goal: string }, feedback?: string, firstName?: string) {
+    const existing = from.screens?.find((s) => s.slug === target.slug)
+    const base: Project = firstName ? { ...from, mainSlug: firstName } : from
+    setStreamed([])
+    setViewing(target.slug)
+    void ask('Developer', async () => {
+      const screenId = existing?.screenId ?? (await api.createScreen(target.title.slice(0, 60) || 'Screen')).id
+      const saved = await api.build(
+        screenId,
+        {
+          ...input(base), requirements: base.prd!.requirements, design: base.design,
+          document: feedback ? existing?.built.document : undefined, feedback,
+          screenGoal: target.goal, screens: others(base, target.slug),
+        },
+        { node: (n) => setStreamed((all) => [...all, n]), reset: () => setStreamed([]) },
+      )
+      const entry = {
+        ...target, screenId,
+        built: { version: saved.version.number, document: saved.version.document, notes: saved.unsupported },
+      }
+      setProject((current) => {
+        const list = current.screens ?? []
+        return {
+          ...current, mainSlug: current.mainSlug ?? base.mainSlug, stage: 'build', report: undefined,
+          screens: list.some((s) => s.slug === target.slug) ? list.map((s) => (s.slug === target.slug ? entry : s)) : [...list, entry],
+          approved: { prd: true, design: true },
+        }
+      })
+    })
+  }
+
+  function addScreen(title: string, goal: string, firstName?: string) {
+    const first = firstName ? studio.freeSlug(firstName, []) : screens[0].slug
+    const slug = studio.freeSlug(title, [first, ...screens.map((s) => s.slug)])
+    buildExtra(p, { slug, title, goal }, undefined, firstName ? first : undefined)
+  }
+
   /** feedback means "change what you built"; without it the screen is built from scratch. */
   function build(from: Project, feedback?: string) {
     const previous = feedback ? from.built?.document : undefined
@@ -172,7 +220,10 @@ export default function Studio({ nav }: { nav: ReactNode }) {
       setProject((current) => ({ ...current, screenId }))
       const saved = await api.build(
         screenId,
-        { ...input(from), requirements: from.prd!.requirements, design: from.design, document: previous, feedback },
+        {
+          ...input(from), requirements: from.prd!.requirements, design: from.design, document: previous, feedback,
+          screens: others(from, studio.appScreens(from)[0].slug),
+        },
         { node: (n) => setStreamed((all) => [...all, n]), reset: () => setStreamed([]) },
       )
       setProject(studio.withBuilt({ ...from, screenId }, {
@@ -201,15 +252,16 @@ export default function Studio({ nav }: { nav: ReactNode }) {
     }))
   }
 
-  /** Hand edits become a new version, like a change from the Developer, but cost nothing. */
-  async function saveEdits() {
-    if (!draft || !p.built || !p.screenId) return
+  /** A hand edit becomes a new version of the screen on show, like a change from the Developer, but free. */
+  async function saveDocument(document: UiDocument) {
+    const target = shown
+    if (!target.built || !target.screenId) return
     setSaving(true)
     setError('')
     try {
-      const saved = await api.importJson(p.screenId, JSON.stringify({ ...p.built.document, nodes: draft }))
-      setProject((current) => studio.withBuilt(current, {
-        version: saved.version.number, document: saved.version.document, notes: current.built?.notes ?? [],
+      const saved = await api.importJson(target.screenId, JSON.stringify(document))
+      setProject((current) => studio.withScreenBuilt(current, target.slug, {
+        version: saved.version.number, document: saved.version.document, notes: target.built!.notes,
       }))
       stopEditing()
     } catch (e) {
@@ -217,6 +269,27 @@ export default function Studio({ nav }: { nav: ReactNode }) {
     } finally {
       setSaving(false)
     }
+  }
+
+  const saveEdits = () => (draft && shown.built ? saveDocument({ ...shown.built.document, nodes: draft }) : Promise.resolve())
+
+  /** Puts a button on the screen on show that opens another screen. */
+  function addLink(to: studio.AppScreen) {
+    const document = shown.built!.document
+    const root = document.nodes.find((n) => n.parent === '' && ['column', 'row', 'card'].includes(n.type))
+    if (!root) return setError('This screen has no box to put a button in.')
+    let id = `open-${to.slug}`
+    while (document.nodes.some((n) => n.id === id)) id += '-2'
+    const button = {
+      id, parent: root.id, type: 'button',
+      props: { label: to.title.slice(0, 40), variant: 'secondary', action: { type: 'navigate', value: to.slug } },
+    }
+    void saveDocument({ ...document, nodes: [...document.nodes, button] })
+  }
+
+  function removeScreen() {
+    setProject((current) => studio.withoutScreen(current, shown.slug))
+    setViewing('')
   }
 
   const changeNode = (id: string, props: Record<string, any>) =>
@@ -252,7 +325,10 @@ export default function Studio({ nav }: { nav: ReactNode }) {
   }
 
   function onAction(action: Action) {
-    if (action.type === 'openUrl' && action.value.startsWith('https://')) {
+    if (action.type === 'navigate' && screens.some((s) => s.built && s.slug === action.value)) {
+      stopEditing()
+      setViewing(action.value)
+    } else if (action.type === 'openUrl' && action.value.startsWith('https://')) {
       window.open(action.value, '_blank', 'noopener,noreferrer')
     } else if (action.type !== 'none') {
       setMessage(`Action: ${action.type} ${action.value}`)
@@ -269,8 +345,8 @@ export default function Studio({ nav }: { nav: ReactNode }) {
       ? { nodes: streamed, caption: `Building · ${streamed.length} elements` }
       : ['build', 'test', 'release'].includes(p.stage) && p.built
         ? editing
-          ? { nodes: draft, caption: `Version ${p.built.version}. Editing: click an element` }
-          : { nodes: p.built.document.nodes, caption: `Version ${p.built.version}. Try it` }
+          ? { nodes: draft, caption: `${shown.slug}, version ${shown.built!.version}. Editing: click an element` }
+          : { nodes: shown.built!.document.nodes, caption: `${shown.slug}, version ${shown.built!.version}. Try it` }
         : null
 
   return (
@@ -421,7 +497,7 @@ export default function Studio({ nav }: { nav: ReactNode }) {
                 {p.built && !busy && (
                   <>
                     <p>The screen is built. Try it in the preview, then approve it or ask for changes.</p>
-                    {p.built.notes.length > 0 && <ul className="bullets">{p.built.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+                    {shown.built!.notes.length > 0 && <ul className="bullets">{shown.built!.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
                     {editing ? (
                       <>
                         <p>Click an element in the phone to change it. Nothing is final until you save.</p>
@@ -435,6 +511,7 @@ export default function Studio({ nav }: { nav: ReactNode }) {
                           <ElementEditor
                             key={pickedId}
                             node={draft.find((n) => n.id === pickedId)!}
+                            screens={screens.filter((s) => s.built).map((s) => s.slug)}
                             canRemove={!draft.some((n) => n.parent === pickedId)}
                             onChange={(props) => changeNode(pickedId, props)}
                             onRemove={() => removeNode(pickedId)}
@@ -442,19 +519,30 @@ export default function Studio({ nav }: { nav: ReactNode }) {
                         )}
                       </>
                     ) : (
-                      <button type="button" className="btn" onClick={() => setDraft(p.built!.document.nodes)}>
+                      <button type="button" className="btn" onClick={() => setDraft(shown.built!.document.nodes)}>
                         Edit by clicking
                       </button>
                     )}
                     {!editing && <Review
-                      key={p.built.version}
+                      key={`${shown.slug}-${shown.built!.version}`}
                       busy={busy}
                       approve="Approve build, send to QA"
                       onApprove={approve.build}
                       placeholder="e.g. make the main button red"
-                      onChange={(feedback) => build(p, feedback)}
+                      onChange={(feedback) => (shown.main ? build(p, feedback) : buildExtra(p, shown as studio.ProjectScreen, feedback))}
                     />}
-                    {!editing && <button type="button" className="btn ghost" onClick={() => build(p)}>Rebuild from scratch</button>}
+                    {!editing && (
+                      <ScreensPanel
+                        key={shown.slug}
+                        project={p}
+                        shown={shown}
+                        busy={busy}
+                        onAdd={addScreen}
+                        onLink={addLink}
+                        onRemove={removeScreen}
+                      />
+                    )}
+                    {!editing && <button type="button" className="btn ghost" onClick={() => (shown.main ? build(p) : buildExtra(p, shown as studio.ProjectScreen))}>Rebuild from scratch</button>}
                   </>
                 )}
                 {!p.built && !busy && (
@@ -492,6 +580,22 @@ export default function Studio({ nav }: { nav: ReactNode }) {
 
           {preview && (
             <figure className="device">
+              {p.built && ['build', 'test', 'release'].includes(p.stage) && screens.length > 1 && (
+                <div className="screen-tabs" role="tablist" aria-label="Screens">
+                  {screens.map((s) => (
+                    <button
+                      key={s.slug}
+                      type="button"
+                      role="tab"
+                      aria-selected={s.slug === shown.slug}
+                      className={`chip ${s.slug === shown.slug ? 'on' : ''}`}
+                      onClick={() => { stopEditing(); setViewing(s.slug) }}
+                    >
+                      {s.slug}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className={`phone ${p.stage === 'design' ? 'wire' : ''}`}>
                 <div className="island" aria-hidden="true" />
                 <div className="screen">
@@ -828,6 +932,27 @@ function Release({ project, onError, onPublished, onAssigned }: {
   const [live, setLive] = useState<api.Published | null>(null)
   const [copied, setCopied] = useState(false)
   const [slot, setSlot] = useState(project.slot ?? '')
+  const screens = studio.appScreens(project)
+  const many = screens.length > 1
+  const broken = studio.brokenLinks(project)
+  const [livePages, setLivePages] = useState<string[]>([])
+
+  /** Every screen goes live under its own name, so buttons can open each other. */
+  async function publishAll(event: FormEvent) {
+    event.preventDefault()
+    onError('')
+    const done: string[] = []
+    try {
+      for (const s of screens) {
+        await api.publish(s.screenId!, s.built!.version, s.slug)
+        done.push(s.slug)
+      }
+      onPublished(screens[0].slug)
+    } catch (e) {
+      onError(`${(e as Error).message}${done.length ? ` (Already live: ${done.join(', ')}.)` : ''}`)
+    }
+    setLivePages(done)
+  }
 
   async function assign(event: FormEvent) {
     event.preventDefault()
@@ -857,6 +982,25 @@ function Release({ project, onError, onPublished, onAssigned }: {
         You approved version {built.version}.
         {!project.report?.approved && ' Some QA checks were still failing.'}
       </p>
+      {many ? (
+        <form className="stack" onSubmit={(e) => void publishAll(e)}>
+          <p className="muted">
+            Each screen goes live under its own name: {screens.map((x) => `${x.slug} (version ${x.built!.version})`).join(', ')}.
+          </p>
+          {broken.length > 0 && (
+            <p className="alert" role="alert">
+              {broken.map((b) => `A button on ${b.from} opens "${b.to}", which does not exist.`).join(' ')} Fix this before publishing.
+            </p>
+          )}
+          <button className="btn primary" disabled={broken.length > 0}>Publish all {screens.length} screens</button>
+          {livePages.length > 0 && (
+            <p>
+              Live at <a href={`/?view=${screens[0].slug}`} target="_blank" rel="noreferrer">/?view={screens[0].slug}</a>.
+              A mobile app gets any screen as DivKit at /api/delivery/screens/{'{name}'}.
+            </p>
+          )}
+        </form>
+      ) : (
       <form className="stack" onSubmit={(e) => void publish(e)}>
         <input
           className="text-input"
@@ -868,6 +1012,7 @@ function Release({ project, onError, onPublished, onAssigned }: {
         />
         <button className="btn primary" disabled={!slug}>Publish version {built.version}</button>
       </form>
+      )}
       {live && (
         <p>Live at <a href={`/?view=${live.slug}`} target="_blank" rel="noreferrer">/?view={live.slug}</a></p>
       )}

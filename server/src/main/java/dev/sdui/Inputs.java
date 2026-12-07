@@ -24,9 +24,14 @@ final class Inputs {
             throw bad("Use at most 12 requirements of up to 500 characters");
         }
         if (in.design() != null && in.design().toString().length() > 20_000) throw bad("The design is too large");
+        if (in.screenGoal() != null && in.screenGoal().length() > 1000) throw bad("The screen description is too long");
+        if (in.screens() != null && (in.screens().size() > 20 || in.screens().stream().anyMatch(
+                s -> s == null || tooLong(s.slug(), 60) || tooLong(s.title(), 200)))) {
+            throw bad("Use at most 20 other screens");
+        }
         String apiUrl = in.apiUrl() == null || in.apiUrl().isBlank() ? null : in.apiUrl().strip();
         return new Workflow.Input(prompt, in.imageBase64(), in.imageType(), apiUrl, in.answers(), in.round(),
-                in.requirements(), in.design(), in.feedback(), in.document());
+                in.requirements(), in.design(), in.feedback(), in.document(), in.screenGoal(), in.screens());
     }
 
     /** Checks the file's first bytes rather than trusting the declared type. */

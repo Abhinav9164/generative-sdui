@@ -107,6 +107,20 @@ class ApiTest {
     }
 
     @Test
+    void aPublishedScreenCanBeDeliveredByItsPublicName() throws Exception {
+        String id = mapper.readTree(post("/api/screens", "{\"name\":\"n\"}").body()).path("id").asString();
+        post("/api/screens/" + id + "/import", "{\"schemaVersion\":1,\"nodes\":[{\"id\":\"r\",\"parent\":\"\",\"type\":\"column\"},"
+                + "{\"id\":\"b\",\"parent\":\"r\",\"type\":\"button\",\"props\":{\"label\":\"Watch\","
+                + "\"action\":{\"type\":\"navigate\",\"value\":\"watch-page\"}}}]}");
+        post("/api/screens/" + id + "/publish", "{\"version\":1,\"slug\":\"home-page\"}");
+
+        var delivered = get("/api/delivery/screens/home-page", null);
+        assertEquals(200, delivered.statusCode());
+        assertTrue(delivered.body().contains("sdui://navigate?value=watch-page"));
+        assertEquals(404, get("/api/delivery/screens/nowhere", null).statusCode());
+    }
+
+    @Test
     void projectsCanBeSavedListedRenamedAndDeleted() throws Exception {
         String path = "/api/projects/11111111-1111-1111-1111-111111111111";
         String state = "{\"stage\":\"design\",\"prompt\":\"shop\"}";

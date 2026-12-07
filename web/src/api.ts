@@ -87,6 +87,9 @@ export interface StageInput {
   design?: Design
   feedback?: string
   document?: UiDocument
+  /** With screens: what this one screen is for, and the others, so that buttons can lead to them. */
+  screenGoal?: string
+  screens?: { slug: string; title: string }[]
 }
 
 const stage = <T>(name: string, body: StageInput) =>

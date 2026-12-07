@@ -103,3 +103,46 @@ test('a copy of a project gets its own screen and publishes nothing', () => {
   expect([copy.screenId, copy.built?.version, copy.publishedSlug, copy.slot]).toEqual(['new', 1, undefined, undefined])
   expect(original.slot).toBe('home')
 })
+
+const doc = (...links: string[]) => ({
+  schemaVersion: 1,
+  nodes: [
+    { id: 'root', parent: '', type: 'column', props: {} as Record<string, any> },
+    ...links.map((to, i) => ({
+      id: `b${i}`, parent: 'root', type: 'button', props: { label: 'Go', action: { type: 'navigate', value: to } },
+    })),
+  ],
+})
+
+const twoScreens = () => ({
+  ...studio.emptyProject(), mainSlug: 'home', screenId: 'a',
+  built: { version: 1, notes: [], document: doc('watch') },
+  screens: [{ slug: 'watch', title: 'Watch', goal: 'player', screenId: 'b', built: { version: 1, notes: [], document: doc('home', 'gone') } }],
+})
+
+test('public names are made from words and never repeat', () => {
+  expect(studio.slugify('  Watch Page! ')).toBe('watch-page')
+  expect(studio.freeSlug('Watch', ['home'])).toBe('watch')
+  expect(studio.freeSlug('Watch', ['watch', 'watch-2'])).toBe('watch-3')
+  expect(studio.freeSlug('???', [])).toBe('screen')
+})
+
+test('links between screens are checked and can be renamed', () => {
+  const p = twoScreens()
+  expect(studio.appScreens(p).map((s) => s.slug)).toEqual(['home', 'watch'])
+  expect(studio.brokenLinks(p)).toEqual([{ from: 'watch', to: 'gone' }])
+  expect(studio.linksTo(p, 'watch')).toBe(1)
+  expect(studio.linksTo(p, 'home')).toBe(1)
+  const renamed = studio.renameLinks(p.built.document, { watch: 'watch-copy' })
+  expect(renamed.nodes[1].props.action.value).toBe('watch-copy')
+  expect(p.built.document.nodes[1].props.action.value).toBe('watch')
+})
+
+test('changing any screen needs QA and approval again', () => {
+  const p = { ...twoScreens(), stage: 'release' as const, approved: { prd: true, design: true, build: true, test: true } }
+  const next = studio.withScreenBuilt(p, 'watch', { version: 2, notes: [], document: doc() })
+  expect(next.screens![0].built.version).toBe(2)
+  expect(next.built!.version).toBe(1)
+  expect([next.stage, next.approved.build]).toEqual(['build', undefined])
+  expect(studio.withoutScreen(p, 'watch').screens).toEqual([])
+})

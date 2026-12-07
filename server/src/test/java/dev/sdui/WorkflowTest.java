@@ -20,7 +20,7 @@ class WorkflowTest {
     }
 
     private static Workflow.Input input(int round, List<Workflow.Requirement> requirements, UiDocument document) {
-        return new Workflow.Input("x", null, null, null, null, round, requirements, null, null, document);
+        return new Workflow.Input("x", null, null, null, null, round, requirements, null, null, document, null, null);
     }
 
     @Test

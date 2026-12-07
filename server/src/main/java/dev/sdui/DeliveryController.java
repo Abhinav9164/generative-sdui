@@ -57,9 +57,20 @@ public class DeliveryController {
     @GetMapping(value = "/delivery/{slot}", produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<String> deliver(@PathVariable String slot,
                                    @RequestHeader(value = "If-None-Match", required = false) String ifNoneMatch) {
-        UiDocument document = screens.inSlot(slot).document();
+        return deliverScreen(screens.inSlot(slot), slot, ifNoneMatch);
+    }
+
+    /** The same, by public name, so that a navigate action can open the next screen of the app. */
+    @GetMapping(value = "/delivery/screens/{slug}", produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<String> deliverByName(@PathVariable String slug,
+                                         @RequestHeader(value = "If-None-Match", required = false) String ifNoneMatch) {
+        return deliverScreen(screens.published(slug), slug, ifNoneMatch);
+    }
+
+    private ResponseEntity<String> deliverScreen(ScreenRepository.Published published, String logId, String ifNoneMatch) {
+        UiDocument document = published.document();
         var values = document.dataUrl() == null ? null : data.fetchOrLastGood(document.dataUrl());
-        String body = mapper.writeValueAsString(DivKitExporter.export(document, values, slot));
+        String body = mapper.writeValueAsString(DivKitExporter.export(document, values, logId));
         String etag = "\"" + DigestUtils.md5DigestAsHex(body.getBytes(StandardCharsets.UTF_8)) + "\"";
         if (etag.equals(ifNoneMatch)) {
             return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).build();

@@ -30,7 +30,10 @@ public class Workflow {
     /** What the client sends. Each stage uses the parts it needs. */
     public record Input(String prompt, String imageBase64, String imageType, String apiUrl, List<Answer> answers,
                         Integer round, List<Requirement> requirements, JsonNode design, String feedback,
-                        UiDocument document) {}
+                        UiDocument document, String screenGoal, List<OtherScreen> screens) {}
+
+    /** Another screen of the same app. A navigate action uses the public name as its value. */
+    public record OtherScreen(String slug, String title) {}
 
     public record Question(String question, List<String> options) {}
 
@@ -104,7 +107,7 @@ public class Workflow {
         if (in.design() == null || in.design().isNull()) {
             throw new GenerationException("Approve a design before building");
         }
-        return fields(in) + "\n" + answers(in)
+        return fields(in) + "\n" + answers(in) + screenContext(in)
                 + "Approved requirements (satisfy every one):\n" + numbered(in.requirements())
                 + "Approved design:\n" + mapper.writeValueAsString(in.design()) + change(in);
     }
@@ -224,6 +227,20 @@ public class Workflow {
         if (list(in.answers()).isEmpty()) return "";
         StringBuilder out = new StringBuilder("Answers from the user:\n");
         in.answers().forEach(a -> out.append("- ").append(a.question()).append(" -> ").append(a.answer()).append('\n'));
+        return out.toString();
+    }
+
+    /** What a screen needs to know about the rest of the app so that its buttons can lead there. */
+    private static String screenContext(Input in) {
+        StringBuilder out = new StringBuilder();
+        if (in.screenGoal() != null && !in.screenGoal().isBlank()) {
+            out.append("This request is for ONE screen of a multi-screen app. Build only this screen: ")
+                    .append(in.screenGoal().strip()).append('\n');
+        }
+        if (!list(in.screens()).isEmpty()) {
+            out.append("The app's screens. To open one from a button, use the action navigate with its public name as the value:\n");
+            in.screens().forEach(s -> out.append("- ").append(s.slug()).append(": ").append(s.title()).append('\n'));
+        }
         return out.toString();
     }
 

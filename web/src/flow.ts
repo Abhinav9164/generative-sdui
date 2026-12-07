@@ -19,6 +19,16 @@ export interface Built {
   notes: string[]
 }
 
+/** A further screen of the app. Its public name is also what a navigate button uses to open it. */
+export interface ProjectScreen {
+  slug: string
+  title: string
+  /** What is on it, as the person described it. Used again when changes are requested. */
+  goal: string
+  screenId: string
+  built: Built
+}
+
 export interface Project {
   id: string
   /** Set once the user renames it; until then the name follows the work. */
@@ -36,6 +46,10 @@ export interface Project {
   design?: Design
   screenId?: string
   built?: Built
+  /** The public name of the first screen, fixed once a second screen exists. */
+  mainSlug?: string
+  /** The screens after the first one. */
+  screens?: ProjectScreen[]
   report?: Report
   publishedSlug?: string
   /** The place in the app this screen was put in. */
@@ -73,6 +87,78 @@ export const withDesign = (p: Project, design: Design): Project => ({
 export const withBuilt = (p: Project, built: Built): Project => ({
   ...p, built, stage: 'build', report: undefined, approved: { prd: true, design: true },
 })
+
+export const DEFAULT_MAIN = 'home'
+
+export interface AppScreen {
+  slug: string
+  title: string
+  main: boolean
+  screenId?: string
+  built?: Built
+  goal?: string
+}
+
+/** The first screen, then the others. The first one's public name is set when a second is added. */
+export function appScreens(p: Project): AppScreen[] {
+  return [
+    { slug: p.mainSlug ?? DEFAULT_MAIN, title: p.prd?.title || 'First screen', main: true, screenId: p.screenId, built: p.built },
+    ...(p.screens ?? []).map((s) => ({ ...s, main: false })),
+  ]
+}
+
+export const slugify = (text: string): string =>
+  text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '')
+
+/** A public name from the wanted words that no other screen of the app has. */
+export function freeSlug(wanted: string, taken: string[]): string {
+  const base = slugify(wanted) || 'screen'
+  if (!taken.includes(base)) return base
+  for (let i = 2; ; i++) {
+    const next = `${base.slice(0, 55)}-${i}`
+    if (!taken.includes(next)) return next
+  }
+}
+
+/** A new version of one screen. Like any change, it needs QA and approval again. */
+export function withScreenBuilt(p: Project, slug: string, built: Built): Project {
+  if (slug === (p.mainSlug ?? DEFAULT_MAIN)) return withBuilt(p, built)
+  return {
+    ...p, screens: (p.screens ?? []).map((s) => (s.slug === slug ? { ...s, built } : s)),
+    stage: 'build', report: undefined, approved: { prd: true, design: true },
+  }
+}
+
+export const withoutScreen = (p: Project, slug: string): Project => ({
+  ...p, screens: (p.screens ?? []).filter((s) => s.slug !== slug),
+  stage: 'build', report: undefined, approved: { prd: true, design: true },
+})
+
+const navigates = (n: UiNode) => n.type === 'button' && n.props.action?.type === 'navigate'
+
+/** Buttons that open a screen the app does not have. Empty means every link leads somewhere. */
+export function brokenLinks(p: Project): { from: string; to: string }[] {
+  const all = appScreens(p)
+  const names = new Set(all.map((s) => s.slug))
+  return all.flatMap((s) => (s.built?.document.nodes ?? [])
+    .filter((n) => navigates(n) && !names.has(String(n.props.action.value)))
+    .map((n) => ({ from: s.slug, to: String(n.props.action.value) })))
+}
+
+/** How many buttons, in other screens, open this one. */
+export const linksTo = (p: Project, slug: string): number =>
+  appScreens(p).filter((s) => s.slug !== slug).reduce((sum, s) =>
+    sum + (s.built?.document.nodes ?? []).filter((n) => navigates(n) && n.props.action.value === slug).length, 0)
+
+/** The same screen with its navigate buttons pointing at other names. */
+export function renameLinks(document: UiDocument, names: Record<string, string>): UiDocument {
+  return {
+    ...document,
+    nodes: document.nodes.map((n) => (navigates(n) && names[n.props.action.value]
+      ? { ...n, props: { ...n.props, action: { ...n.props.action, value: names[n.props.action.value] } } }
+      : n)),
+  }
+}
 
 export const withReport = (p: Project, report: Report): Project => ({
   ...p, report, stage: 'test', approved: { prd: true, design: true, build: true },
@@ -128,9 +214,13 @@ export const projectName = (p: Project): string =>
   (p.name || p.prd?.title || p.prompt.trim() || 'Untitled').slice(0, 80)
 
 /** A separate project with the same work. It has its own screen and nothing published. */
-export function copyOf(p: Project, screen?: { id: string; version: number }): Project {
+export function copyOf(
+  p: Project, screen?: { id: string; version: number }, extras?: ProjectScreen[], mainSlug?: string,
+): Project {
   return {
     ...p,
+    mainSlug: extras ? mainSlug : p.mainSlug,
+    screens: extras,
     id: crypto.randomUUID(),
     name: `${projectName(p)} (copy)`,
     screenId: screen?.id,

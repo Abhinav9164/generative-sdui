@@ -266,3 +266,5 @@ figcaption { margin-top: 10px; text-align: center; font-size: 12px; color: var(-
 .ui-editing [data-node]:hover { outline: 1px dashed var(--muted); outline-offset: 2px; }
 .ui-editing [data-picked] { outline: 2px solid #a3e635; outline-offset: 2px; }
 .element-editor select { width: 100%; }
+.screen-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 8px; }
+.chip.on { color: var(--ink); border-color: #a3e635; }

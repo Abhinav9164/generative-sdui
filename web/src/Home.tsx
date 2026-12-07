@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import * as api from './api'
-import { copyOf, type Project, projectName, STAGES } from './flow'
+import { appScreens, type Built, copyOf, type Project, projectName, renameLinks, STAGES } from './flow'
 
 /** Every saved project, with the ways to manage it. */
 export default function Home({ current, onOpen, onNew, onRenamed, onDeleted }: {
@@ -61,14 +61,35 @@ export default function Home({ current, onOpen, onNew, onRenamed, onDeleted }: {
 
   const duplicate = (id: string) => run(async () => {
     const original = await load(id)
-    let screen: { id: string; version: number } | undefined
-    if (original.built) {
-      // The copy needs a screen of its own, or both projects would add versions to the same one.
-      const created = await api.createScreen(`${projectName(original)} (copy)`.slice(0, 60))
-      const saved = await api.importJson(created.id, JSON.stringify(original.built.document))
-      screen = { id: created.id, version: saved.version.number }
+    // Every screen of the copy has a screen of its own and a new public name, and its buttons follow.
+    const all = appScreens(original)
+    const taken = new Set<string>()
+    const names: Record<string, string> = {}
+    for (const s of all) {
+      let next = `${s.slug.slice(0, 51)}-copy`
+      for (let i = 2; taken.has(next); i++) next = `${s.slug.slice(0, 48)}-copy-${i}`
+      taken.add(next)
+      names[s.slug] = next
     }
-    const copy = copyOf(original, screen)
+    const made = new Map<string, { id: string; version: number; built: Built }>()
+    for (const s of all) {
+      if (!s.built) continue
+      const created = await api.createScreen(`${s.title} (copy)`.slice(0, 60))
+      const document = renameLinks(s.built.document, names)
+      const saved = await api.importJson(created.id, JSON.stringify(document))
+      made.set(s.slug, { id: created.id, version: saved.version.number, built: { ...s.built, version: saved.version.number, document: saved.version.document } })
+    }
+    const first = made.get(all[0].slug)
+    const extras = (original.screens ?? []).flatMap((s) => {
+      const m = made.get(s.slug)
+      return m ? [{ ...s, slug: names[s.slug], screenId: m.id, built: m.built }] : []
+    })
+    const copy = copyOf(
+      { ...original, built: first?.built ?? original.built },
+      first && { id: first.id, version: first.version },
+      original.screens ? extras : undefined,
+      original.screens ? names[all[0].slug] : undefined,
+    )
     await api.saveProject(copy.id, projectName(copy), copy)
   })
 

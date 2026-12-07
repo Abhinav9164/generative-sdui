@@ -107,6 +107,7 @@ An app asks for a slot, such as `home`, not for a particular screen, so the scre
 
 - Buttons that are not web links carry `sdui://navigate|submit|showMessage?value=…`, for the app to handle.
 - DivKit has no checkbox, so a switch is used.
+- An app can have several screens. Each is published under its own public name, a `navigate` button holds that name, and `GET /api/delivery/screens/{name}` returns that screen as DivKit, so the app can open the next one.
 - Not yet tried with a DivKit SDK: there are no Android or iOS apps in this project.
 
 ## Design decisions
@@ -133,6 +134,7 @@ An app asks for a slot, such as `home`, not for a particular screen, so the scre
 | `PUT /api/slots/{name}` `{slug}` | Put a published screen into a place in the app |
 | `GET /api/slots`, `DELETE /api/slots/{name}` | List or empty slots |
 | `GET /api/delivery/{slot}` | The slot's screen as DivKit JSON, with data applied |
+| `GET /api/delivery/screens/{name}` | Any published screen, by public name, as DivKit JSON |
 
 Open `/?view={slug}` in the web app to see a published screen. It checks for a new version every 3 seconds.
 
