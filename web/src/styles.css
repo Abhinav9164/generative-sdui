@@ -260,3 +260,9 @@ figcaption { margin-top: 10px; text-align: center; font-size: 12px; color: var(-
   .stage-panel { width: 100%; overflow: visible; }
   .stage-grid .phone { flex: none; width: min(360px, 92vw); height: 680px; }
 }
+
+.ui-editing { display: contents; }
+.ui-editing [data-node] { cursor: pointer; }
+.ui-editing [data-node]:hover { outline: 1px dashed var(--muted); outline-offset: 2px; }
+.ui-editing [data-picked] { outline: 2px solid #a3e635; outline-offset: 2px; }
+.element-editor select { width: 100%; }

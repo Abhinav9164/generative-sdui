@@ -20,7 +20,14 @@ export function childrenByParent(nodes: UiNode[]) {
   return map
 }
 
-export function Screen({ nodes, onAction, data }: { nodes: UiNode[]; onAction: (a: Action) => void; data?: unknown }) {
+/** With onPick, a click selects the element instead of acting, so the screen can be edited by hand. */
+export function Screen({ nodes, onAction, data, picked, onPick }: {
+  nodes: UiNode[]
+  onAction: (a: Action) => void
+  data?: unknown
+  picked?: string
+  onPick?: (id: string) => void
+}) {
   const tree = childrenByParent(nodes)
 
   const render = (node: UiNode, scope: Scope): ReactNode => {
@@ -38,55 +45,70 @@ export function Screen({ nodes, onAction, data }: { nodes: UiNode[]; onAction: (
         <Fragment key={i}>{list?.map((child) => render(child, { ...scope, item }))}</Fragment>
       ))
     }
+    const mark = { 'data-node': node.id, 'data-picked': picked === node.id ? '' : undefined }
     const box: CSSProperties = { gap: space[p.gap], padding: space[p.padding] }
 
     switch (node.type) {
       case 'column':
-        return <div key={node.id} className="ui-column" style={{ ...box, alignItems: flex[p.align] }}>{children()}</div>
+        return <div key={node.id} {...mark} className="ui-column" style={{ ...box, alignItems: flex[p.align] }}>{children()}</div>
       case 'row':
         return (
-          <div key={node.id} className="ui-row" style={{ ...box, alignItems: flex[p.align], justifyContent: flex[p.justify] }}>
+          <div key={node.id} {...mark} className="ui-row" style={{ ...box, alignItems: flex[p.align], justifyContent: flex[p.justify] }}>
             {children()}
           </div>
         )
       case 'card':
-        return <div key={node.id} className={`ui-card bg-${p.background}`} style={box}>{children()}</div>
+        return <div key={node.id} {...mark} className={`ui-card bg-${p.background}`} style={box}>{children()}</div>
       case 'text':
         return (
-          <p key={node.id} className={`ui-text v-${p.variant} c-${p.color} w-${p.weight}`} style={{ textAlign: p.align }}>
+          <p key={node.id} {...mark} className={`ui-text v-${p.variant} c-${p.color} w-${p.weight}`} style={{ textAlign: p.align }}>
             {p.value}
           </p>
         )
       case 'image':
         return p.url.startsWith('https://') ? (
-          <img key={node.id} className={`ui-image s-${p.size}`} src={p.url} alt={p.alt} referrerPolicy="no-referrer" />
+          <img key={node.id} {...mark} className={`ui-image s-${p.size}`} src={p.url} alt={p.alt} referrerPolicy="no-referrer" />
         ) : (
-          <div key={node.id} className={`ui-image placeholder s-${p.size}`}>{p.alt || 'image'}</div>
+          <div key={node.id} {...mark} className={`ui-image placeholder s-${p.size}`}>{p.alt || 'image'}</div>
         )
       case 'button':
         return (
-          <button key={node.id} type="button" className={`ui-button b-${p.variant}`} onClick={() => onAction({ type: p.action.type, value: fill(p.action.value, scope) })}>
+          <button key={node.id} {...mark} type="button" className={`ui-button b-${p.variant}`} onClick={() => onAction({ type: p.action.type, value: fill(p.action.value, scope) })}>
             {p.label}
           </button>
         )
       case 'textInput':
         return (
-          <label key={node.id} className="ui-field">
+          <label key={node.id} {...mark} className="ui-field">
             {p.label && <span>{p.label}</span>}
             <input name={p.name} type={p.inputType} placeholder={p.placeholder} />
           </label>
         )
       case 'checkbox':
         return (
-          <label key={node.id} className="ui-check">
+          <label key={node.id} {...mark} className="ui-check">
             <input type="checkbox" name={p.name} /> {p.label}
           </label>
         )
       default:
         // Newer server, older client: show a placeholder instead of crashing.
-        return <div key={node.id} className="ui-unknown">Unsupported component: {node.type}</div>
+        return <div key={node.id} {...mark} className="ui-unknown">Unsupported component: {node.type}</div>
     }
   }
 
-  return <>{tree.get('')?.map((node) => render(node, { data }))}</>
+  const rendered = tree.get('')?.map((node) => render(node, { data }))
+  if (!onPick) return <>{rendered}</>
+  return (
+    <div
+      className="ui-editing"
+      onClickCapture={(e) => {
+        const id = (e.target as HTMLElement).closest('[data-node]')?.getAttribute('data-node')
+        e.preventDefault()
+        e.stopPropagation()
+        if (id) onPick(id)
+      }}
+    >
+      {rendered}
+    </div>
+  )
 }

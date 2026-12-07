@@ -4,6 +4,7 @@ import ApiDrawer from './ApiDrawer'
 import Home from './Home'
 import { readImage } from './image'
 import Office from './Office'
+import ElementEditor from './ElementEditor'
 import { type Action, Screen } from './Renderer'
 import * as studio from './flow'
 import { type Project, type Stage, STAGES } from './flow'
@@ -29,6 +30,11 @@ export default function Studio({ nav }: { nav: ReactNode }) {
   const busy = working !== null
   const [home, setHome] = useState(true)
   const [generator, setGenerator] = useState('')
+  // Hand edits: a copy of the screen's elements that is changed in the preview and saved as a new version.
+  const [draft, setDraft] = useState<UiNode[] | null>(null)
+  const [pickedId, setPickedId] = useState('')
+  const [saving, setSaving] = useState(false)
+  const editing = draft !== null
 
   useEffect(() => {
     api.getInfo().then((i) => setGenerator(i.generator)).catch(() => setError('The server is not reachable on port 8080'))
@@ -65,6 +71,12 @@ export default function Studio({ nav }: { nav: ReactNode }) {
     setVisiting(false)
     setShowApi(false)
     setHome(false)
+    stopEditing()
+  }
+
+  function stopEditing() {
+    setDraft(null)
+    setPickedId('')
   }
 
   // Each stage is a new screen, so it starts at the top.
@@ -86,6 +98,7 @@ export default function Studio({ nav }: { nav: ReactNode }) {
   }, [dataUrl])
 
   function go(stage: Stage) {
+    stopEditing()
     setError('')
     setMessage('')
     setProject((current) => ({ ...current, stage }))
@@ -188,6 +201,32 @@ export default function Studio({ nav }: { nav: ReactNode }) {
     }))
   }
 
+  /** Hand edits become a new version, like a change from the Developer, but cost nothing. */
+  async function saveEdits() {
+    if (!draft || !p.built || !p.screenId) return
+    setSaving(true)
+    setError('')
+    try {
+      const saved = await api.importJson(p.screenId, JSON.stringify({ ...p.built.document, nodes: draft }))
+      setProject((current) => studio.withBuilt(current, {
+        version: saved.version.number, document: saved.version.document, notes: current.built?.notes ?? [],
+      }))
+      stopEditing()
+    } catch (e) {
+      setError(`Could not save the changes: ${(e as Error).message}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const changeNode = (id: string, props: Record<string, any>) =>
+    setDraft((now) => now && now.map((n) => (n.id === id ? { ...n, props } : n)))
+
+  const removeNode = (id: string) => {
+    setDraft((now) => now && now.filter((n) => n.id !== id))
+    setPickedId('')
+  }
+
   function remapApi(apiUrl: string) {
     setShowApi(false)
     build({ ...p, apiUrl }, 'Bind the screen to the fields of the API, replacing sample or outdated values.')
@@ -229,7 +268,9 @@ export default function Studio({ nav }: { nav: ReactNode }) {
     : p.stage === 'build' && working === 'Developer'
       ? { nodes: streamed, caption: `Building · ${streamed.length} elements` }
       : ['build', 'test', 'release'].includes(p.stage) && p.built
-        ? { nodes: p.built.document.nodes, caption: `Version ${p.built.version}. Try it` }
+        ? editing
+          ? { nodes: draft, caption: `Version ${p.built.version}. Editing: click an element` }
+          : { nodes: p.built.document.nodes, caption: `Version ${p.built.version}. Try it` }
         : null
 
   return (
@@ -381,15 +422,39 @@ export default function Studio({ nav }: { nav: ReactNode }) {
                   <>
                     <p>The screen is built. Try it in the preview, then approve it or ask for changes.</p>
                     {p.built.notes.length > 0 && <ul className="bullets">{p.built.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
-                    <Review
+                    {editing ? (
+                      <>
+                        <p>Click an element in the phone to change it. Nothing is final until you save.</p>
+                        <div className="project-actions">
+                          <button type="button" className="btn primary" disabled={saving} onClick={() => void saveEdits()}>
+                            Save changes
+                          </button>
+                          <button type="button" className="btn" disabled={saving} onClick={stopEditing}>Discard</button>
+                        </div>
+                        {draft.find((n) => n.id === pickedId) && (
+                          <ElementEditor
+                            key={pickedId}
+                            node={draft.find((n) => n.id === pickedId)!}
+                            canRemove={!draft.some((n) => n.parent === pickedId)}
+                            onChange={(props) => changeNode(pickedId, props)}
+                            onRemove={() => removeNode(pickedId)}
+                          />
+                        )}
+                      </>
+                    ) : (
+                      <button type="button" className="btn" onClick={() => setDraft(p.built!.document.nodes)}>
+                        Edit by clicking
+                      </button>
+                    )}
+                    {!editing && <Review
                       key={p.built.version}
                       busy={busy}
                       approve="Approve build, send to QA"
                       onApprove={approve.build}
                       placeholder="e.g. make the main button red"
                       onChange={(feedback) => build(p, feedback)}
-                    />
-                    <button type="button" className="btn ghost" onClick={() => build(p)}>Rebuild from scratch</button>
+                    />}
+                    {!editing && <button type="button" className="btn ghost" onClick={() => build(p)}>Rebuild from scratch</button>}
                   </>
                 )}
                 {!p.built && !busy && (
@@ -430,7 +495,7 @@ export default function Studio({ nav }: { nav: ReactNode }) {
               <div className={`phone ${p.stage === 'design' ? 'wire' : ''}`}>
                 <div className="island" aria-hidden="true" />
                 <div className="screen">
-                  <Screen nodes={preview.nodes} onAction={onAction} data={data} />
+                  <Screen nodes={preview.nodes} onAction={onAction} data={data} picked={pickedId} onPick={editing ? setPickedId : undefined} />
                 </div>
                 {message && <p className="toast" role="status">{message}</p>}
               </div>
