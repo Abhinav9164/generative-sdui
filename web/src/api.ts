@@ -52,7 +52,7 @@ async function json<T>(response: Response): Promise<T> {
 const post = (url: string, body: string) =>
   call(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
 
-export const getInfo = () => call('/api/info').then(json<{ generator: string }>)
+export const getInfo = () => call('/api/info').then(json<{ generator: string; demo?: boolean }>)
 
 export const createScreen = (name: string) =>
   post('/api/screens', JSON.stringify({ name })).then(json<{ id: string }>)

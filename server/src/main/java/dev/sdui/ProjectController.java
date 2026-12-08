@@ -27,6 +27,8 @@ public class ProjectController {
     private static final Pattern ID = Pattern.compile("[0-9a-fA-F-]{36}");
     /** Room for an attached screenshot. */
     private static final int MAX_STATE = 8_000_000;
+    /** A public server must not fill its disk with projects. */
+    private static final int MAX_PROJECTS = 200;
 
     public record Summary(String id, String name, String stage, String updatedAt) {}
 
@@ -65,6 +67,10 @@ public class ProjectController {
         if (body.state() == null || !body.state().isObject()) throw new GenerationException("Invalid project");
         String state = mapper.writeValueAsString(body.state());
         if (state.length() > MAX_STATE) throw new GenerationException("This project is too large to save");
+        boolean isNew = jdbc.sql("select count(*) from project where id = ?").param(id).query(Integer.class).single() == 0;
+        if (isNew && jdbc.sql("select count(*) from project").query(Integer.class).single() >= MAX_PROJECTS) {
+            throw new GenerationException("Too many projects. Delete some first.");
+        }
         String stage = body.state().path("stage").asString("brief");
         jdbc.sql("merge into project(id, name, stage, state, updated_at) key(id) values (?, ?, ?, ?, ?)")
                 .params(id, name, stage.substring(0, Math.min(stage.length(), 20)), state,

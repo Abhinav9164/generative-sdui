@@ -12,10 +12,12 @@ public class GeneratorConfig {
     @Bean
     UiGenerator uiGenerator(JsonMapper mapper,
                             @Value("${sdui.mock}") boolean mock,
+                            @Value("${sdui.demo}") boolean demo,
                             @Value("${sdui.model}") String model,
                             @Value("${sdui.mock-delay-ms}") long delayMs,
                             @Value("${ANTHROPIC_API_KEY:}") String apiKey) {
-        boolean useMock = mock || apiKey.isBlank();
+        // A public demo never calls Claude, even if a key is set by mistake.
+        boolean useMock = mock || demo || apiKey.isBlank();
         LoggerFactory.getLogger(getClass()).info("Generator: {}", useMock ? "mock" : model);
         return useMock
                 ? new MockGenerator(mapper, delayMs)

@@ -110,6 +110,19 @@ An app asks for a slot, such as `home`, not for a particular screen, so the scre
 - An app can have several screens. Each is published under its own public name, a `navigate` button holds that name, and `GET /api/delivery/screens/{name}` returns that screen as DivKit, so the app can open the next one.
 - Not yet tried with a DivKit SDK: there are no Android or iOS apps in this project.
 
+## Host a public demo
+
+This app has no sign-in and can spend your API credit, so a public copy is a **demo**: `SDUI_DEMO=true` makes it use canned screens (it never calls Claude, even if a key is set), and it empties all its data every day at 04:00 server time. The Docker image sets this by default.
+
+```bash
+docker build -t sdui .
+docker run -p 8080:8080 sdui
+```
+
+Then open http://localhost:8080. The server serves the web app itself, so there is one thing to run. On a host such as Render, create a web service from this repository, choose the Docker runtime and deploy. The host sets `PORT`, which the server reads. The database is a file (`SDUI_DB`, `/data/sdui` in the image); a demo that is emptied daily does not need a persistent disk.
+
+What a public demo does not have: sign-in, rate limits, or the MCP server (it accepts only local requests). Do not set `ANTHROPIC_API_KEY` for a public copy. For real Claude, run it on your own computer.
+
 ## Design decisions
 
 - **Flat node list with parent ids.** Structured outputs don't support recursive schemas, and each node can render as soon as it arrives.

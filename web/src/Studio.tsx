@@ -35,6 +35,7 @@ export default function Studio({ nav }: { nav: ReactNode }) {
   const shown = screens.find((s) => s.slug === viewing) ?? screens[0]
   const [home, setHome] = useState(true)
   const [generator, setGenerator] = useState('')
+  const [demo, setDemo] = useState(false)
   // Hand edits: a copy of the screen's elements that is changed in the preview and saved as a new version.
   const [draft, setDraft] = useState<UiNode[] | null>(null)
   const [pickedId, setPickedId] = useState('')
@@ -42,7 +43,7 @@ export default function Studio({ nav }: { nav: ReactNode }) {
   const editing = draft !== null
 
   useEffect(() => {
-    api.getInfo().then((i) => setGenerator(i.generator)).catch(() => setError('The server is not reachable on port 8080'))
+    api.getInfo().then((i) => { setGenerator(i.generator); setDemo(!!i.demo) }).catch(() => setError('The server is not reachable on port 8080'))
   }, [])
 
   useEffect(() => { studio.save(project) }, [project])
@@ -358,6 +359,7 @@ export default function Studio({ nav }: { nav: ReactNode }) {
           {nav}
         </div>
         <div className="top-actions">
+          {demo && <span className="badge" title="Screens are canned and nothing is kept for long">public demo · resets daily</span>}
           <span className={`badge ${generator ? 'on' : ''}`}>{generator || 'offline'}</span>
           <button
             type="button"

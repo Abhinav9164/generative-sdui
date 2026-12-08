@@ -1,0 +1,10 @@
+.git
+.tools
+.claude
+PLAN.md
+**/node_modules
+**/dist
+**/target
+**/data
+.env
+*.log

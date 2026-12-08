@@ -41,10 +41,13 @@ public class ScreenController {
     private final DataFetcher data;
     private final UiGenerator generator;
     private final JsonMapper mapper;
+    private final boolean demo;
 
     public ScreenController(ScreenRepository repository, ScreenService screens, GenerationService developer,
                             Workflow workflow, DataFetcher data,
-                            UiGenerator generator, JsonMapper mapper) {
+                            UiGenerator generator, JsonMapper mapper,
+                            @org.springframework.beans.factory.annotation.Value("${sdui.demo}") boolean demo) {
+        this.demo = demo;
         this.repository = repository;
         this.screens = screens;
         this.developer = developer;
@@ -55,8 +58,8 @@ public class ScreenController {
     }
 
     @GetMapping("/info")
-    Map<String, String> info() {
-        return Map.of("generator", generator.name());
+    Map<String, Object> info() {
+        return Map.of("generator", generator.name(), "demo", demo);
     }
 
     @GetMapping("/screens")

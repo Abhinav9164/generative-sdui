@@ -121,6 +121,25 @@ class ApiTest {
     }
 
     @Test
+    void thereIsALimitOnHowManyProjectsAreKept() throws Exception {
+        String[] ids = new String[200];
+        try {
+            for (int i = 0; i < 200; i++) {
+                ids[i] = String.format("00000000-0000-0000-0000-%012d", i);
+                assertEquals(204, send("PUT", "/api/projects/" + ids[i], "{\"name\":\"p\",\"state\":{\"stage\":\"brief\"}}").statusCode());
+            }
+            String extra = "00000000-0000-0000-0000-999999999999";
+            assertEquals(400, send("PUT", "/api/projects/" + extra, "{\"name\":\"p\",\"state\":{}}").statusCode());
+            // A project that exists can still be saved again.
+            assertEquals(204, send("PUT", "/api/projects/" + ids[5], "{\"name\":\"q\",\"state\":{}}").statusCode());
+            assertEquals(false, mapper.readTree(get("/api/info", null).body()).path("demo").asBoolean());
+        } finally {
+            // The tests share one database.
+            for (String id : ids) if (id != null) send("DELETE", "/api/projects/" + id, "");
+        }
+    }
+
+    @Test
     void projectsCanBeSavedListedRenamedAndDeleted() throws Exception {
         String path = "/api/projects/11111111-1111-1111-1111-111111111111";
         String state = "{\"stage\":\"design\",\"prompt\":\"shop\"}";
